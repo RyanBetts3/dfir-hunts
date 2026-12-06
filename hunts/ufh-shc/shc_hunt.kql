@@ -1,0 +1,39 @@
+// UFH\SHC hunts for Microsoft Defender for Endpoint (advanced hunting / KQL).
+//
+// Background: HKCU\Software\Microsoft\Windows\CurrentVersion\UFH\SHC is written by
+// explorer.exe for every shortcut placed in the Start Menu (and subfolders, except
+// Startup). Each value is a REG_MULTI_SZ of [lnk path, target, arguments] and it
+// persists after the .lnk is deleted. It records PLACEMENT, not execution.
+//
+// LIMITATION: DeviceRegistryEvents captures the value name but REG_MULTI_SZ content
+// is not reliably exposed in RegistryValueData, so EDR telemetry alone usually cannot
+// recover the target/arguments. For content triage run Get-ShcEntries.ps1 or the
+// Velociraptor artifact against the host. These queries are for (1) spotting
+// tampering and (2) scoping which users/hosts have SHC activity to collect from.
+
+// (1) TAMPERING: a non-explorer process writing SHC (forging/removing entries).
+DeviceRegistryEvents
+| where RegistryKey has @"\CurrentVersion\UFH\SHC"
+| where ActionType in ("RegistryValueSet", "RegistryValueDeleted", "RegistryKeyDeleted")
+| where InitiatingProcessFileName !~ "explorer.exe"
+| project Timestamp, DeviceName, InitiatingProcessAccountName,
+          InitiatingProcessFileName, InitiatingProcessFolderPath,
+          ActionType, RegistryKey, RegistryValueName
+| sort by Timestamp desc
+
+// (2) SCOPING: hosts/users with recent SHC writes, to target host collection.
+// DeviceRegistryEvents
+// | where RegistryKey has @"\CurrentVersion\UFH\SHC"
+// | where ActionType == "RegistryValueSet"
+// | summarize Writes=count(), FirstSeen=min(Timestamp), LastSeen=max(Timestamp)
+//           by DeviceName, InitiatingProcessAccountName
+// | sort by LastSeen desc
+
+// (3) OPTIONAL CORRELATION: Start Menu .lnk drops seen as file events, to pair with
+// SHC entries and look for shortcuts whose target is a LOLBin.
+// DeviceFileEvents
+// | where FolderPath has @"\Start Menu\Programs" and FileName endswith ".lnk"
+// | where ActionType in ("FileCreated","FileModified")
+// | project Timestamp, DeviceName, InitiatingProcessAccountName, FolderPath, FileName,
+//           InitiatingProcessFileName
+// | sort by Timestamp desc
