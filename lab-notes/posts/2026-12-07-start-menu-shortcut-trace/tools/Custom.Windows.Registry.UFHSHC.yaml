@@ -1,0 +1,65 @@
+name: Custom.Windows.Registry.UFHSHC
+author: DFIR hunts collection
+description: |
+  Parses the per-user UFH\SHC key, a record Explorer writes for every shortcut
+  placed in the Start Menu (and its subfolders, except Startup). Each value is a
+  REG_MULTI_SZ of [lnk path, target, arguments].
+
+  The record is written when the .lnk is created and **persists after the .lnk is
+  deleted**, so it can surface Start Menu shortcuts — and the command line they
+  carried — that are no longer on disk. It records PLACEMENT, not execution;
+  corroborate execution with Prefetch / process telemetry.
+
+  This artifact reads every user's hive (live or from a mounted image via the
+  registry accessor), decodes the three strings, flags LOLBin targets and
+  suspicious argument patterns, and reports whether the .lnk still exists.
+
+  Key: HKEY_USERS\<SID>\Software\Microsoft\Windows\CurrentVersion\UFH\SHC
+
+reference:
+  - https://attack.mitre.org/techniques/T1547/009/
+  - https://attack.mitre.org/techniques/T1070/004/
+
+parameters:
+  - name: LolbinRegex
+    description: Target leaf names treated as LOLBins.
+    default: "(?i)^(powershell|pwsh|cmd|mshta|rundll32|regsvr32|wscript|cscript|certutil|bitsadmin|curl|msiexec|installutil|msbuild|regasm|regsvcs|forfiles|wmic|conhost|scriptrunner|hh|ieexec|odbcconf)$"
+  - name: SuspiciousArgsRegex
+    description: Argument substrings worth review.
+    default: "(?i)(-enc|frombase64|\\biex\\b|invoke-expression|downloadstring|downloadfile|https?://|-nop|windowstyle\\s+hidden|-ep\\s+bypass|\\bbypass\\b|start-bitstransfer|new-object\\s+net|certutil.*-decode)"
+  - name: SuspiciousOnly
+    type: bool
+    description: Only return rows that are a LOLBin or match the suspicious-args regex.
+
+sources:
+  - query: |
+      LET users = SELECT Name AS SID
+        FROM glob(globs="*", accessor="registry", root="HKEY_USERS")
+        WHERE SID =~ "^S-1-5-21-" AND NOT SID =~ "_Classes$"
+
+      LET entries = SELECT * FROM foreach(row=users, query={
+          SELECT SID,
+                 basename(path=Key.OSPath) AS ValueIndex,
+                 Key.Mtime AS KeyMtime,
+                 Value[0] AS Lnk,
+                 Value[1] AS Target,
+                 Value[2] AS Arguments
+          FROM read_reg_key(
+              globs="HKEY_USERS/" + SID + "/Software/Microsoft/Windows/CurrentVersion/UFH/SHC/*",
+              accessor="registry")
+      })
+
+      LET enriched = SELECT SID, ValueIndex, KeyMtime, Lnk, Target, Arguments,
+             regex_replace(source=Target, re=".*\\\\", replace="") AS TargetLeaf,
+             NOT (Lnk AND stat(filename=Lnk).Size >= 0) AS LnkMissing
+        FROM entries
+
+      SELECT SID, ValueIndex, KeyMtime, Lnk, LnkMissing, Target, Arguments,
+             TargetLeaf =~ LolbinRegex AS IsLolbin,
+             Arguments =~ SuspiciousArgsRegex AS SuspiciousArgs
+      FROM enriched
+      WHERE NOT SuspiciousOnly OR IsLolbin OR SuspiciousArgs
+
+column_types:
+  - name: KeyMtime
+    type: timestamp
