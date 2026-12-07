@@ -1,4 +1,4 @@
-# lab-notes
+﻿# lab-notes
 
 Personal research notes from poking at Windows in a lab VM: small experiments, things
 that turned out to be interesting, and things that turned out to be dead ends.
@@ -12,6 +12,7 @@ a post comes with scripts you can run yourself, they sit next to it.
 | Date | Post | In one line |
 |---|---|---|
 | 2026-12-07 | [Windows remembers the shortcuts you delete](posts/2026-12-07-start-menu-shortcut-trace/) | A registry key records the command line of every Start Menu shortcut, and keeps it after the shortcut is deleted. |
+| 2026-12-07 | [Sysmon event 2 only sees one kind of timestomp](posts/2026-12-07-timestamp-tampering-blind-spots/) | Ten ways of changing a file's timestamps, and which log sources noticed: Sysmon 4 of 10, kernel ETW and USN all 10. |
 
 ## How things are laid out
 
@@ -33,3 +34,4 @@ issue.
 
 MIT. See [LICENSE](LICENSE). Scripts are for authorized, defensive and educational use;
 try them in a lab first.
+
