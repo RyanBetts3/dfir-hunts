@@ -1,6 +1,6 @@
 # Clearing a Windows notification doesn't actually remove it
 
-*7 December 2026 · Windows 11 26H2 (build 26300) · DFIR*
+*8 December 2026 · Windows 11 26H2 (build 26300) · DFIR*
 
 Windows keeps every toast notification in a little SQLite database:
 `wpndatabase.db`, in `%LOCALAPPDATA%\Microsoft\Windows\Notifications\`. It's a known artifact,
