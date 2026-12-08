@@ -1,0 +1,12 @@
+﻿Copied 3 file(s) to C:\Users\research\AppData\Local\Temp\wpn-scan-20261207202753
+Searching for: ZZ-DFIR-TEST-3
+
+wpndatabase.db (size=1048576):
+  no hits
+
+wpndatabase.db-wal (size=2163032):
+  ASCII: 2 hit(s) at offset(s) 2122935, 2160015
+
+wpndatabase.db-shm (size=32768):
+  no hits
+
